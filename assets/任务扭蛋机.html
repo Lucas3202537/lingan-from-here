@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>扭蛋工作台</title>
+<meta name="description" content="本地任务工作台：把要做的事放进扭蛋机，摇出一颗就做一件。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='22' fill='%23F7F8FA' stroke='%23D9603B' stroke-width='4'/%3E%3Crect x='20' y='30' width='24' height='14' rx='7' fill='%23D9603B'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#FBF6EE; --card:#FFFFFF; --ink:#241F1A; --sub:#726758;
+    --line:#EBE0D3; --main:#D9603B; --main-deep:#A8432A; --soft:#FBEFE7;
+  --fresh-a:#63B4D2;--fresh-b:#7BC79C;--old-a:#DF7159;--old-b:#EEB45A;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  input,textarea{font:inherit;color:inherit}
+
+  .app{
+    position:relative;width:100%;max-width:520px;
+    background:var(--card);border:1px solid var(--line);border-radius:28px;
+    box-shadow:0 28px 64px rgba(31,35,41,.09);
+    padding:18px 20px 18px;display:flex;flex-direction:column;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .date{font-size:15px;color:var(--sub)}
+  .date b{color:var(--ink);font-weight:600;margin-right:6px}
+  .tools{display:flex;gap:6px}
+  .icon-btn{
+    width:34px;height:34px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);display:flex;align-items:center;justify-content:center;
+    transition:background .15s ease,border-color .15s ease;
+  }
+  .icon-btn:hover{background:var(--soft);border-color:#EBC3B4}
+  .icon-btn svg{width:17px;height:17px;stroke:var(--sub);fill:none;stroke-width:1.7}
+  .icon-btn.on svg{stroke:var(--main-deep)}
+
+  /* ---------- 壳堆 ---------- */
+  .shells{display:flex;align-items:center;gap:5px;min-height:24px;margin-top:10px}
+  .shells .lbl{font-size:13px;color:var(--sub);margin-right:2px}
+  .shells .num{font-size:13px;color:var(--ink);font-weight:600;min-width:12px;display:inline-block;transition:transform .2s ease}
+  .shells .num.bump{transform:scale(1.35)}
+  .shell{width:15px;height:15px;display:block;opacity:0;transform:scale(.7);transition:opacity .25s ease,transform .25s cubic-bezier(.2,.8,.3,1.2)}
+  .shell.in{opacity:1;transform:none}
+  .shell svg{width:15px;height:15px;fill:var(--main);opacity:.9}
+  .more{font-size:13px;color:var(--main-deep);font-weight:600;margin-left:2px}
+
+  /* ---------- 机器 ---------- */
+  .machine{position:relative;height:473px;margin:2px 0 0;display:flex;align-items:center;justify-content:center;perspective:1000px}
+  .stage3d{position:relative;width:100%;max-width:390px;height:429px;transform:rotateX(3deg);transition:transform .5s ease}
+  .machine-shadow{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);width:74%;height:34px;border-radius:50%;
+    background:radial-gradient(ellipse at center,rgba(150,80,50,.24),rgba(150,80,50,0) 70%);filter:blur(6px)}
+  .base{
+    position:absolute;left:50%;bottom:0;transform:translateX(-50%);
+    width:272px;height:143px;border-radius:24px;z-index:3;
+    background:linear-gradient(180deg,#E4753F 0%,#D9603B 48%,#C24F2B 100%);
+    box-shadow:0 26px 48px rgba(150,70,40,.20), inset 0 2px 0 rgba(255,255,255,.34), inset 0 -12px 22px rgba(90,30,15,.24);
+  }
+  .base::before{content:"";position:absolute;inset:0 0 auto 0;height:62%;
+    background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0));border-radius:inherit;pointer-events:none}
+  .base::after{content:"";position:absolute;left:-18%;bottom:-26%;width:78%;height:66%;
+    background:radial-gradient(circle,rgba(255,255,255,.16),transparent 70%);pointer-events:none}
+
+  .dome{
+    position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:2;
+    width:331px;height:331px;border-radius:50%;overflow:hidden;
+    background:radial-gradient(circle at 30% 22%,
+      rgba(255,255,255,.52) 0%, rgba(255,255,255,.16) 28%,
+      rgba(255,250,246,.06) 56%, rgba(238,205,188,.16) 82%, rgba(216,172,150,.34) 100%);
+    border:10px solid rgba(255,255,255,.55);
+    box-shadow:inset -10px -24px 40px rgba(160,80,50,.16), inset 12px 16px 30px rgba(255,255,255,.42),
+      inset 0 0 0 2px rgba(255,255,255,.62), 0 0 0 1px rgba(200,140,110,.14), 0 18px 36px rgba(120,42,20,.13);
+  }
+  .dome::before{content:"";position:absolute;left:16%;bottom:7%;width:68%;height:13%;border-radius:50%;
+    background:linear-gradient(180deg,rgba(255,236,222,.55),rgba(255,236,222,.02));filter:blur(3px)}
+  .collar{position:absolute;left:50%;top:-11px;transform:translateX(-50%);width:288px;height:20px;border-radius:10px;
+    background:linear-gradient(180deg,#B1492A,#8C3520);box-shadow:0 4px 10px rgba(80,25,10,.22), inset 0 1px 0 rgba(255,255,255,.28);z-index:1}
+  .dome.idle{opacity:.6}
+  .dome::after{
+    content:"";position:absolute;top:22px;left:33px;width:89px;height:50px;border-radius:50%;
+    background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(255,255,255,0));
+    transform:rotate(-24deg);
+  }
+  .dome .caps{position:absolute;inset:0}
+  .cap.fresh{--a:var(--fresh-a);--b:var(--fresh-b)}
+  .cap.old{--a:var(--old-a);--b:var(--old-b)}
+  .cap{
+    position:absolute;width:41px;height:41px;border-radius:50%;
+    background-image:
+      radial-gradient(circle at 33% 22%,rgba(255,255,255,.92) 0%,rgba(255,255,255,.34) 20%,rgba(255,255,255,0) 46%,rgba(60,20,10,.16) 100%),
+      linear-gradient(180deg,var(--a) 0 50.4%,var(--b) 50.4% 100%);
+    box-shadow:inset -3px -3px 6px rgba(40,20,10,.22), inset 2px 2px 5px rgba(255,255,255,.55),
+      0 4px 7px rgba(90,40,20,.18);
+  }
+  .cap::after{content:"";position:absolute;left:1px;right:1px;top:20px;height:1.8px;border-radius:1px;
+    background:linear-gradient(90deg,rgba(60,30,15,.04),rgba(60,30,15,.30) 14%,rgba(60,30,15,.30) 86%,rgba(60,30,15,.04))}
+  .cap::before{content:"";position:absolute;left:8px;top:5px;width:13px;height:9px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.95),rgba(255,255,255,0) 70%);transform:rotate(-24deg)}
+  .cap:nth-child(1){left:77px;top:200px;transform:rotate(-14deg)}
+  .cap:nth-child(2){left:138px;top:213px;transform:rotate(8deg)}
+  .cap:nth-child(3){left:201px;top:199px;transform:rotate(20deg)}
+  .cap:nth-child(4){left:262px;top:206px;transform:rotate(-6deg)}
+  .cap:nth-child(5){left:108px;top:164px;transform:rotate(6deg)}
+  .cap:nth-child(6){left:179px;top:171px;transform:rotate(-18deg)}
+  .cap:nth-child(7){left:248px;top:160px;transform:rotate(26deg)}
+  .cap:nth-child(8){left:144px;top:125px;transform:rotate(-4deg)}
+  .cap:nth-child(9){left:218px;top:123px;transform:rotate(12deg)}
+  .cap.hide{display:none}
+  .dome.shake .caps{animation:domeShake .22s ease}
+  @keyframes domeShake{
+    0%{transform:translate(0,0)} 30%{transform:translate(-3px,3px)}
+    60%{transform:translate(3px,-2px)} 100%{transform:translate(0,0)}
+  }
+
+  .knob{
+    position:absolute;left:50%;top:294px;transform:translateX(-50%);z-index:4;
+    width:61px;height:61px;border-radius:50%;padding:0;
+    background:
+      radial-gradient(circle at 34% 26%,#FFFDFB 0%,#FAEDE4 46%,#EFD3C2 78%,#E2AE96 100%);
+    border:3px solid rgba(255,255,255,.88);
+    box-shadow:0 7px 16px rgba(120,42,20,.30), 0 0 0 1px rgba(122,52,26,.22),
+      inset 0 -5px 10px rgba(150,80,50,.20), inset 0 3px 6px rgba(255,255,255,.72);
+    transition:transform .12s ease, box-shadow .12s ease;
+    overflow:hidden;
+  }
+  .knob::before{
+    content:"";position:absolute;inset:4px;border-radius:50%;pointer-events:none;
+    background:repeating-conic-gradient(from 0deg,rgba(146,68,42,.42) 0 2.6deg,rgba(146,68,42,0) 2.6deg 18deg);
+    -webkit-mask:radial-gradient(circle at 50% 50%,transparent 0 54%,#000 55% 100%);
+    mask:radial-gradient(circle at 50% 50%,transparent 0 60%,#000 61% 100%);
+  }
+  .knob .mark{position:absolute;left:50%;top:9px;width:3px;height:13px;border-radius:2px;
+    background:linear-gradient(180deg,rgba(146,68,42,.62),rgba(146,68,42,.30));transform:translateX(-50%);pointer-events:none}
+  .knob::after{
+    content:"";position:absolute;left:50%;top:50%;width:13px;height:13px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 40% 34%,#F3D9C9,#DDAF97 78%,#CF9B80);
+    box-shadow:inset 0 2px 4px rgba(140,70,45,.35), 0 1px 0 rgba(255,255,255,.7);
+    pointer-events:none;
+  }
+  .knob:active,.knob.press{transform:translateX(-50%) rotate(20deg) scale(.97);box-shadow:0 4px 10px rgba(120,42,20,.22)}
+
+  .slot{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;
+    width:95px;height:29px;border-radius:17px;background:#5E2517;
+    box-shadow:inset 0 4px 8px rgba(0,0,0,.55), inset 0 -2px 3px rgba(255,255,255,.18);
+  }
+
+  /* ---------- 当前任务卡 ---------- */
+  .card{
+    position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:14px 16px;display:flex;align-items:center;gap:12px;min-height:96px;
+    transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .3s ease;
+    transform-origin:50% 100%;
+  }
+  .card.folding{transform:scaleY(.42);opacity:.35}
+  .card-body{flex:1 1 auto;min-width:0}
+  .card-label{font-size:12px;color:var(--sub);line-height:1.4}
+  .card-title{font-size:19px;font-weight:600;line-height:1.35;margin-top:3px;word-break:break-word}
+  .card-meta{font-size:12px;color:var(--sub);line-height:1.5;margin-top:4px;display:flex;align-items:center;gap:8px}
+  .card.empty .card-title{color:#8A9098;font-weight:500;font-size:16px}
+  .check{
+    flex:0 0 42px;width:42px;height:42px;border-radius:50%;
+    border:1px solid #E3BBAA;background:var(--soft);
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .14s ease,background .14s ease,border-color .14s ease;
+  }
+  .check svg{width:19px;height:19px;stroke:var(--main-deep);fill:none;stroke-width:2.2}
+  .check:hover{background:#F5E1D6;border-color:#D9A891;transform:scale(1.04)}
+  .check:active{transform:scale(.94)}
+  .check.hide{display:none}
+
+  /* ---------- 主按钮 ---------- */
+  .cta{
+    margin-top:14px;height:52px;border-radius:12px;background:var(--main);color:#fff;
+    font-size:16px;font-weight:600;letter-spacing:.02em;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    box-shadow:0 10px 20px rgba(217,96,59,.24);
+    transition:transform .12s ease,box-shadow .12s ease,background .2s ease;
+  }
+  .cta:hover{background:#CF5733;box-shadow:0 12px 24px rgba(217,96,59,.28)}
+  .cta:active{transform:translateY(2px);box-shadow:0 6px 14px rgba(217,96,59,.22)}
+  .cta.dim{background:#C9CED4;box-shadow:none;cursor:default;pointer-events:none}
+  .cta.alt{background:var(--card);color:var(--main-deep);border:1px solid #E3BBAA;box-shadow:none}
+  .cta.alt:hover{background:var(--soft)}
+
+  /* ---------- 蛋 ---------- */
+  .egg{
+    position:absolute;width:40px;height:40px;z-index:6;pointer-events:none;opacity:0;
+    transition:left .5s cubic-bezier(.22,.72,.28,1),top .5s cubic-bezier(.22,.72,.28,1),opacity .16s ease,
+      transform .5s cubic-bezier(.22,.72,.28,1);
+  }
+  .egg.show{opacity:1;transform:rotate(0deg)}
+  .egg.gone{opacity:0}
+  .eggIn{position:relative;width:40px;height:40px;border-radius:50%;transform:scale(.86);
+    transition:transform .18s ease;filter:drop-shadow(0 7px 7px rgba(120,42,20,.20))}
+  .egg.show .eggIn{transform:scale(1)}
+  .eggIn.bounce{animation:eggBounce .32s cubic-bezier(.3,1.4,.4,1)}
+  @keyframes eggBounce{0%,100%{transform:translateY(0) scale(1)}38%{transform:translateY(-9px) scale(1.02)}70%{transform:translateY(1px) scale(.99)}}
+  .egg.fresh{--a:var(--fresh-a);--b:var(--fresh-b)}
+  .egg.old{--a:var(--old-a);--b:var(--old-b)}
+  .egg .half{position:absolute;left:0;width:40px;height:20px;background-size:40px 40px;
+    background-image:
+    radial-gradient(circle at 33% 24%,rgba(255,255,255,.90) 0%,rgba(255,255,255,.30) 20%,rgba(255,255,255,0) 48%,rgba(60,25,15,.20) 100%),
+    linear-gradient(180deg,var(--a) 0 50%,var(--b) 50% 100%)}
+  .egg .top{top:0;border-radius:20px 20px 0 0;background-position:0 0;
+    box-shadow:inset 0 -1px 0 rgba(50,25,12,.34)}
+  .egg .top::after{content:"";position:absolute;left:7px;top:3px;width:13px;height:9px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.97),rgba(255,255,255,0) 70%);transform:rotate(-24deg)}
+  .egg .bot{top:20px;border-radius:0 0 20px 20px;background-position:0 -20px;
+    box-shadow:inset 0 1px 3px rgba(50,25,12,.22), inset 0 -3px 6px rgba(255,255,255,.26)}
+  .egg .bot::after{content:"";position:absolute;left:9px;bottom:4px;width:16px;height:5px;border-radius:50%;
+    background:radial-gradient(ellipse,rgba(255,255,255,.55),rgba(255,255,255,0) 74%)}
+  .egg.open .top{transition:transform .3s cubic-bezier(.3,1.2,.4,1),opacity .3s ease;
+    transform:translate(-9px,-27px) rotate(-22deg);opacity:.8}
+  .egg.open .bot{transition:transform .3s cubic-bezier(.3,1.2,.4,1),opacity .3s ease;
+    transform:translate(5px,13px) rotate(11deg);opacity:.8}
+
+  /* ---------- 撤销条 ---------- */
+  .undo{
+    position:absolute;left:20px;right:20px;top:62px;z-index:9;
+    background:var(--soft);border:1px solid #EBC3B4;border-radius:10px;
+    padding:9px 12px;display:none;align-items:center;gap:10px;overflow:hidden;
+  }
+  .undo.show{display:flex}
+  .undo .txt{font-size:13px;color:var(--ink);flex:1 1 auto;min-width:0}
+  .undo button{font-size:13px;font-weight:600;color:var(--main-deep)}
+  .undo .bar{position:absolute;left:0;bottom:0;height:2px;background:var(--main);width:100%;transform-origin:left;animation:barRun 4s linear forwards}
+  @keyframes barRun{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+
+  /* ---------- 页面切换 ---------- */
+  .page{display:none;flex:1 1 auto;flex-direction:column;min-height:0}
+  .page.active{display:flex}
+  .page-head{display:flex;align-items:center;gap:10px;margin:2px 0 4px}
+  .page-head h2{font-size:19px;font-weight:600;margin:0}
+  .back{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+  .back svg{width:16px;height:16px;stroke:var(--sub);fill:none;stroke-width:2}
+  .hint{font-size:13px;color:var(--sub);line-height:1.6;margin:2px 0 12px}
+
+  .add-row{display:flex;gap:8px;margin-bottom:10px}
+  .add-row input{
+    flex:1 1 auto;min-width:0;height:46px;border:1px solid var(--line);border-radius:11px;
+    background:var(--bg);padding:0 12px;font-size:15px;outline:none;
+    transition:border-color .15s ease,background .15s ease;
+  }
+  .add-row input:focus{border-color:var(--main);background:#fff}
+  .add-row button{
+    flex:0 0 74px;height:46px;border-radius:11px;background:var(--main);color:#fff;
+    font-size:15px;font-weight:600;box-shadow:0 6px 14px rgba(217,96,59,.2);
+  }
+  .add-row button:disabled{background:#C9CED4;box-shadow:none}
+
+  .batch-link{font-size:13px;color:var(--main-deep);font-weight:600;margin:2px 0 10px;display:block;text-align:left}
+  .batch{display:none;margin-bottom:12px}
+  .batch.show{display:block}
+  .batch textarea{
+    width:100%;height:104px;border:1px solid var(--line);border-radius:11px;background:var(--bg);
+    padding:10px 12px;font-size:14px;line-height:1.6;resize:vertical;outline:none;
+  }
+  .batch textarea:focus{border-color:var(--main);background:#fff}
+  .batch .btn{width:100%;height:40px;border-radius:10px;border:1px solid #E3BBAA;color:var(--main-deep);
+    font-size:14px;font-weight:600;margin-top:8px;background:var(--card)}
+
+  .list-wrap{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+  .sec-label{font-size:12px;color:var(--sub);margin:14px 0 2px;display:flex;justify-content:space-between}
+  .sec-label:first-child{margin-top:4px}
+  .row{display:flex;align-items:center;gap:10px;padding:13px 2px;border-bottom:1px solid var(--line)}
+  .row .ball{flex:0 0 auto;width:15px;height:15px;border-radius:50%;
+    background-image:radial-gradient(circle at 33% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 52%,rgba(60,25,12,.28) 100%),
+      linear-gradient(180deg,var(--a) 0 50%,var(--b) 50% 100%);
+    box-shadow:0 1px 2px rgba(90,40,20,.22)}
+  .row .ball.fresh{--a:var(--fresh-a);--b:var(--fresh-b)}
+  .row .ball.old{--a:var(--old-a);--b:var(--old-b)}
+  .row .added{flex:0 0 auto;font-size:11px;color:var(--sub);white-space:nowrap;margin-left:2px}
+  .row .name{flex:1 1 auto;min-width:0;font-size:15px;word-break:break-word}
+  .row .when{font-size:12px;color:var(--sub);flex:0 0 auto}
+  .row.done .name{color:#9AA0A8}
+  .del{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:0 0 26px}
+  .del svg{width:13px;height:13px;stroke:#A9AFB6;stroke-width:2;fill:none}
+  .del:hover svg{stroke:var(--main-deep)}
+  .swap-link{font-size:12px;color:var(--main-deep);font-weight:600;margin-left:auto}
+  .swap-link:disabled{color:#A9AFB6;cursor:default}
+  .toast{
+    position:fixed;left:50%;bottom:36px;transform:translate(-50%,10px);z-index:30;
+    background:rgba(31,35,41,.9);color:#fff;font-size:13px;padding:9px 14px;border-radius:9px;
+    opacity:0;transition:opacity .2s ease,transform .2s ease;pointer-events:none;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  .empty-line{font-size:14px;color:var(--sub);padding:26px 0;text-align:center}
+
+  /* ---------- 设置 ---------- */
+  .set-row{display:flex;align-items:center;gap:14px;padding:16px 2px;border-bottom:1px solid var(--line)}
+  .set-row .lbl{flex:1 1 auto;min-width:0}
+  .set-row .lbl b{display:block;font-size:15px;font-weight:600}
+  .set-row .lbl span{display:block;font-size:13px;color:var(--sub);margin-top:3px}
+  .switch{width:46px;height:27px;border-radius:14px;background:#D8DDE2;position:relative;transition:background .18s ease;flex:0 0 46px}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .18s ease;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  .switch.on{background:var(--main)}
+  .switch.on::after{transform:translateX(19px)}
+  .ghost-btn{height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line);font-size:14px;color:var(--ink);background:var(--card)}
+  .ghost-btn:hover{border-color:#E3BBAA;color:var(--main-deep)}
+  .ghost-btn.danger{border-color:#EBC3B4;color:#B34A2C}
+  .about{font-size:13px;color:var(--sub);line-height:1.75;margin-top:18px}
+
+  @media (max-width:560px){
+    body{padding:0;display:block;background:var(--bg)}
+    .app{max-width:none;min-height:100dvh;border:0;border-radius:0;box-shadow:none;background:transparent;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+    .machine{flex:1 1 auto;min-height:429px;height:auto}
+    .stage3d{height:429px}
+    .icon-btn{width:40px;height:40px}
+    .add-row input,.batch textarea{font-size:16px}
+    .card-label,.card-meta{font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001s!important;transition-duration:.001s!important}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== 主页 ===== -->
+  <section class="page active" id="page-main">
+    <div class="top">
+      <div class="date"><b id="dateNum">12月3日</b><span id="dateWk">周三</span></div>
+      <div class="tools">
+        <button class="icon-btn" id="goLib" title="任务库" aria-label="任务库">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="4" rx="1.4"/><rect x="4" y="11" width="16" height="4" rx="1.4"/><rect x="4" y="17" width="16" height="2.5" rx="1.2"/></svg>
+        </button>
+        <button class="icon-btn" id="goSet" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 4.2v2M12 17.8v2M4.2 12h2M17.8 12h2M6.5 6.5l1.4 1.4M16.1 16.1l1.4 1.4M17.5 6.5l-1.4 1.4M7.9 16.1L6.5 17.5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="shells">
+      <span class="lbl">今天做完</span><span class="num" id="doneNum">0</span><span class="lbl">件</span>
+      <span id="shellRow" style="display:flex;gap:4px;margin-left:6px;align-items:center"></span>
+    </div>
+
+    <div class="machine" id="machine">
+      <div class="stage3d" id="stage3d">
+        <div class="machine-shadow"></div>
+        <div class="dome" id="dome">
+          <div class="caps">
+            <span class="cap"></span><span class="cap"></span><span class="cap"></span>
+            <span class="cap"></span><span class="cap"></span><span class="cap"></span>
+            <span class="cap"></span><span class="cap"></span><span class="cap"></span>
+          </div>
+        </div>
+        <div class="base">
+          <div class="collar"></div>
+          <div class="slot" id="slot"></div>
+        </div>
+        <button class="knob" id="knob" aria-label="摇一颗"><span class="mark"></span></button>
+      </div>
+    </div>
+
+    <div class="card empty" id="card">
+      <div class="card-body">
+        <div class="card-label" id="cardLabel">当前任务</div>
+        <div class="card-title" id="cardTitle">还没摇</div>
+        <div class="card-meta">
+          <span id="cardMeta">摇一颗，看看今天做什么</span>
+          <button class="swap-link" id="swapBtn" style="display:none">换一颗 · 剩 1 次</button>
+        </div>
+      </div>
+      <button class="check hide" id="checkBtn" title="完成这件事" aria-label="完成">
+        <svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.6"/></svg>
+      </button>
+    </div>
+
+    <button class="cta" id="cta">摇一颗</button>
+
+    <div class="undo" id="undo">
+      <span class="txt" id="undoTxt">已完成，计入了今天的壳堆</span>
+      <button id="undoBtn">撤销</button>
+      <span class="bar" id="undoBar"></span>
+    </div>
+  </section>
+
+  <!-- ===== 任务库 ===== -->
+  <section class="page" id="page-lib">
+    <div class="page-head">
+      <button class="back" data-close aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+      </button>
+      <h2>任务库</h2>
+    </div>
+    <p class="hint" id="libHint">池子里还有 0 件没做。</p>
+
+    <div class="add-row">
+      <input id="newName" placeholder="要做的事，一句话说清" maxlength="60" autocomplete="off">
+      <button id="addBtn" disabled>添加</button>
+    </div>
+    <button class="batch-link" id="batchToggle">批量粘贴多行</button>
+    <div class="batch" id="batchBox">
+      <textarea id="batchText" placeholder="一行一件，粘贴进来一次添加"></textarea>
+      <button class="btn" id="batchAdd">导入</button>
+    </div>
+
+    <div class="list-wrap">
+      <div class="sec-label"><span>还没做</span><span id="cntTodo">0 件</span></div>
+      <div id="listTodo"></div>
+      <div class="sec-label" id="doneHead" style="display:none"><span>已完成</span><span id="cntDone">0 件</span></div>
+      <div id="listDone"></div>
+    </div>
+  </section>
+
+  <!-- ===== 设置 ===== -->
+  <section class="page" id="page-set">
+    <div class="page-head">
+      <button class="back" data-close aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+      </button>
+      <h2>设置</h2>
+    </div>
+
+    <div class="set-row">
+      <div class="lbl"><b>音效</b><span>摇、开蛋、完成时的短声</span></div>
+      <button class="switch on" id="swSound" role="switch" aria-checked="true" aria-label="音效"></button>
+    </div>
+
+    <div class="set-row">
+      <div class="lbl"><b>触感</b><span>摇、出蛋、开蛋时轻震一下（安卓可用，iPhone 不支持）</span></div>
+      <button class="switch on" id="swHaptic" role="switch" aria-checked="true" aria-label="触感"></button>
+    </div>
+
+    <div class="set-row" style="display:none">
+      <div class="lbl"><b>导出数据</b><span>把任务和记录存成 JSON 文件</span></div>
+      <button class="ghost-btn" id="exportBtn">导出</button>
+    </div>
+
+    <div class="set-row" style="display:none">
+      <div class="lbl"><b>导入数据</b><span>用导出的 JSON 覆盖当前内容</span></div>
+      <button class="ghost-btn" id="importBtn">选择文件</button>
+      <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+    </div>
+
+    <div class="set-row">
+      <div class="lbl"><b>清空所有数据</b><span>任务、当前这颗、今天的壳堆都会删掉</span></div>
+      <button class="ghost-btn danger" id="resetBtn">清空</button>
+    </div>
+
+    <p class="about">这个工作台只存在这台设备上：数据放在浏览器的本地存储里，不登录、不上传、不联网。换设备或清理浏览器缓存前，先导出一份 JSON。</p>
+  </section>
+
+</div>
+
+<script>
+(function(){
+'use strict';
+
+const $ = function(id){ return document.getElementById(id); };
+const KEY = 'gachaDesk.v1';
+const SHELL_SVG = '<svg viewBox="0 0 20 20"><path d="M1.5 11a8.5 8.5 0 0017 0z"/></svg>';
+
+let db = load();
+let rolling = false;
+let completing = false;
+let eggTimers = [];
+let undoTimer = null;
+let lastDone = null;
+let lastShellCount = -1;
+let ac = null;
+const REDUCE = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/* ---------- 数据 ---------- */
+function pad(n){ return String(n).padStart(2,'0'); }
+function todayKey(){
+  const d = new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+}
+function blank(){
+  return { tasks:[], current:null, day:todayKey(), done:0, drawCount:0, swapUsed:false, sound:true, haptic:true };
+}
+function load(){
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(KEY)); } catch(e){ raw = null; }
+  const base = blank();
+  if(!raw || !Array.isArray(raw.tasks)) return base;
+  const s = Object.assign(base, raw);
+  s.tasks = s.tasks.filter(function(t){ return t && t.name; }).map(function(t){
+    return { id:String(t.id || ('t'+Math.random().toString(36).slice(2,9))),
+             name:String(t.name).slice(0,60),
+             createdAt:t.createdAt || Date.now(),
+             doneAt:t.doneAt || null };
+  });
+  if(s.current && !s.tasks.some(function(t){ return t.id === s.current.id; })) s.current = null;
+  if(s.day !== todayKey()){ s.day = todayKey(); s.done = 0; s.drawCount = 0; s.swapUsed = false; }
+  return s;
+}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){}
+}
+function pool(){
+  return db.tasks.filter(function(t){ return !t.doneAt; });
+}
+function currentTask(){
+  if(!db.current) return null;
+  return db.tasks.filter(function(t){ return t.id === db.current.id; })[0] || null;
+}
+function fmtTime(ts){
+  const d = new Date(ts);
+  return pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function fmtDate(ts){
+  const d = new Date(ts);
+  return (d.getMonth()+1) + '/' + d.getDate();
+}
+function isFresh(ts){
+  if(!ts) return false;
+  const a = new Date(ts), b = new Date();
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+function addedLabel(ts){
+  return isFresh(ts) ? '今天加' : (fmtDate(ts) + ' 加');
+}
+
+/* ---------- 音效 ---------- */
+function tone(freq, dur, type, vol){
+  if(!db.sound) return;
+  try{
+    if(!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if(ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.12, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + dur);
+  }catch(e){}
+}
+
+/* ---------- 触感 ---------- */
+function haptic(p){
+  if(!db.haptic) return false;
+  try{
+    if(navigator.vibrate){ navigator.vibrate(p); return true; }
+  }catch(e){}
+  return false;
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+  const now = new Date();
+  if(db.day !== todayKey()){
+    db.day = todayKey(); db.done = 0; db.drawCount = 0; db.swapUsed = false;
+    save(); lastShellCount = -1;
+  }
+  $('dateNum').textContent = (now.getMonth()+1) + '月' + now.getDate() + '日';
+  const wk = ['周日','周一','周二','周三','周四','周五','周六'][now.getDay()];
+  $('dateWk').textContent = wk;
+  $('doneNum').textContent = String(db.done || 0);
+  $('swSound').classList.toggle('on', !!db.sound);
+  $('swSound').setAttribute('aria-checked', db.sound ? 'true' : 'false');
+  if($('swHaptic')){
+    $('swHaptic').classList.toggle('on', db.haptic !== false);
+    $('swHaptic').setAttribute('aria-checked', db.haptic !== false ? 'true' : 'false');
+  }
+
+  renderShells();
+  renderCaps();
+  renderCard();
+  renderCta();
+  const card = $('card');
+  if(card.classList.contains('folding')){
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ card.classList.remove('folding'); }); });
+  }
+}
+function renderShells(){
+  if(db.done === lastShellCount) return;
+  lastShellCount = db.done;
+  const row = $('shellRow');
+  row.innerHTML = '';
+  const show = Math.min(db.done, 8);
+  for(let i=0;i<show;i++){
+    const s = document.createElement('span');
+    s.className = 'shell';
+    s.innerHTML = SHELL_SVG;
+    row.appendChild(s);
+    (function(el){
+      requestAnimationFrame(function(){ el.classList.add('in'); });
+    })(s);
+  }
+  if(db.done > 8){
+    const m = document.createElement('span');
+    m.className = 'more';
+    m.textContent = '+' + (db.done - 8);
+    row.appendChild(m);
+  }
+}
+function renderCaps(){
+  const t = currentTask();
+  const list = pool().filter(function(x){ return !(t && x.id === t.id); });
+  const caps = $('dome').querySelectorAll('.cap');
+  for(let i=0;i<caps.length;i++){
+    const task = list[i];
+    caps[i].classList.toggle('hide', !task);
+    caps[i].classList.toggle('fresh', !!task && isFresh(task.createdAt));
+    caps[i].classList.toggle('old', !!task && !isFresh(task.createdAt));
+  }
+  $('dome').classList.toggle('idle', !t && pool().length === 0);
+}
+function renderCard(){
+  const t = currentTask();
+  const card = $('card');
+  if(t){
+    card.classList.remove('empty');
+    $('cardLabel').textContent = '当前任务';
+    $('cardTitle').textContent = t.name;
+    const nth = db.current && db.current.nth ? db.current.nth : 1;
+    const at = db.current && db.current.at ? db.current.at : Date.now();
+    $('cardMeta').textContent = fmtTime(at) + ' 抽到 · 第 ' + nth + ' 颗';
+    $('checkBtn').classList.remove('hide');
+    const swap = $('swapBtn');
+    swap.style.display = 'inline';
+    swap.disabled = !!db.swapUsed;
+    swap.textContent = db.swapUsed ? '换一颗 · 今日已用完' : '换一颗 · 剩 1 次';
+  }else{
+    card.classList.add('empty');
+    $('cardLabel').textContent = '当前任务';
+    $('checkBtn').classList.add('hide');
+    $('swapBtn').style.display = 'none';
+    if(pool().length === 0){
+      $('cardTitle').textContent = '池子空了';
+      $('cardMeta').textContent = '去任务库补几件，再回来摇';
+    }else{
+      $('cardTitle').textContent = '还没摇';
+      $('cardMeta').textContent = '摇一颗，看看今天做什么';
+    }
+  }
+}
+function renderCta(){
+  const cta = $('cta');
+  const t = currentTask();
+  cta.classList.remove('alt','dim');
+  if(rolling){
+    cta.classList.add('dim');
+    cta.textContent = '摇一颗';
+    return;
+  }
+  if(t){
+    cta.classList.add('dim');
+    cta.textContent = '做完这件再摇';
+  }else if(pool().length === 0){
+    cta.classList.add('alt');
+    cta.textContent = '去补货';
+  }else{
+    cta.textContent = '摇一颗';
+  }
+}
+
+/* ---------- 抽取 ---------- */
+function draw(){
+  if(rolling || completing) return;
+  const t = currentTask();
+  if(t){ toast('做完手上这件，才能摇下一颗'); return; }
+  const list = pool();
+  if(!list.length){ openPage('lib'); setTimeout(function(){ $('newName').focus(); }, 320); return; }
+  const pick = list[Math.floor(Math.random() * list.length)];
+  db.drawCount = (db.drawCount || 0) + 1;
+  db.current = { id: pick.id, at: Date.now(), nth: db.drawCount };
+  save();
+  rolling = true;
+  renderCta();
+  if(REDUCE){ rolling = false; render(); return; }
+  playEgg();
+}
+function playEgg(){
+  const app = $('app');
+  const slotEl = $('slot');
+  const cardEl = $('card');
+  const a = app.getBoundingClientRect();
+  const s = slotEl.getBoundingClientRect();
+  const c = cardEl.getBoundingClientRect();
+
+  const sx = s.left - a.left + s.width/2 - 20;
+  const sy = s.top - a.top + s.height/2 - 18;
+  const ex = c.left - a.left + c.width/2 - 20;
+  const ey = c.top - a.top + c.height/2 - 20;
+
+  const cur = currentTask();
+  const egg = document.createElement('div');
+  egg.className = 'egg ' + (cur && isFresh(cur.createdAt) ? 'fresh' : 'old');
+  egg.innerHTML = '<div class="eggIn"><div class="half top"></div><div class="half bot"></div></div>';
+  egg.style.left = sx + 'px';
+  egg.style.top = sy + 'px';
+  app.appendChild(egg);
+
+  $('knob').classList.add('press');
+  $('dome').classList.add('shake');
+  haptic(9);
+
+  const timers = eggTimers;
+  function at(ms, fn){ timers.push(setTimeout(fn, ms)); }
+
+  requestAnimationFrame(function(){ egg.classList.add('show'); egg.style.transform = 'rotate(28deg)'; });
+
+  at(60, function(){ tone(210, 0.07, 'triangle', 0.10); });
+  at(140, function(){
+    haptic(14);
+    egg.style.left = ex + 'px';
+    egg.style.top = ey + 'px';
+    egg.style.transform = 'rotate(-10deg)';
+  });
+  at(620, function(){ haptic(22); egg.querySelector('.eggIn').classList.add('bounce'); });
+  at(660, function(){ egg.style.transform = 'rotate(0deg)'; });
+  at(700, function(){ tone(620, 0.08, 'sine', 0.12); });
+  at(760, function(){ haptic([10,26,16]); egg.classList.add('open'); });
+  at(1000, function(){ egg.classList.add('gone'); });
+  at(1120, function(){
+    egg.remove();
+    $('knob').classList.remove('press');
+    $('dome').classList.remove('shake');
+    rolling = false;
+    render();
+  });
+}
+function skipEgg(){
+  if(!rolling) return;
+  eggTimers.forEach(clearTimeout);
+  eggTimers = [];
+  const eggs = document.querySelectorAll('.egg');
+  for(let i=0;i<eggs.length;i++) eggs[i].remove();
+  $('knob').classList.remove('press');
+  $('dome').classList.remove('shake');
+  rolling = false;
+  render();
+}
+
+/* ---------- 完成 ---------- */
+function complete(){
+  if(completing || rolling) return;
+  const t = currentTask();
+  if(!t) return;
+  completing = true;
+  const card = $('card');
+  card.classList.add('folding');
+  tone(520, 0.08, 'sine', 0.10);
+  haptic([8,28,14]);
+  const prev = { id: db.current.id, at: db.current.at, nth: db.current.nth };
+  setTimeout(function(){
+    t.doneAt = Date.now();
+    db.done = (db.done || 0) + 1;
+    db.current = null;
+    save();
+    lastDone = { id: t.id, prev: prev };
+    completing = false;
+    render();
+    $('doneNum').classList.add('bump');
+    setTimeout(function(){ $('doneNum').classList.remove('bump'); }, 220);
+    tone(920, 0.14, 'sine', 0.14);
+    flyShell(card, $('doneNum'));
+    showUndo();
+  }, 290);
+}
+function flyShell(fromEl, toEl){
+  const a = fromEl.getBoundingClientRect();
+  const b = toEl.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:' + (a.left + a.width/2 - 9) + 'px;top:' + (a.top + a.height/2 - 9) +
+    'px;width:18px;height:18px;z-index:40;pointer-events:none;opacity:1;transition:all .42s cubic-bezier(.4,0,.3,1);';
+  el.innerHTML = SHELL_SVG;
+  el.querySelector('svg').style.cssText = 'width:18px;height:18px;fill:#D9603B;';
+  document.body.appendChild(el);
+  requestAnimationFrame(function(){
+    el.style.left = (b.left + b.width/2 - 8) + 'px';
+    el.style.top = (b.top + b.height/2 - 8) + 'px';
+    el.style.opacity = '0';
+    el.style.transform = 'scale(.55)';
+  });
+  setTimeout(function(){ el.remove(); }, 640);
+}
+function showUndo(){
+  const bar = $('undo');
+  bar.classList.add('show');
+  $('undoTxt').textContent = '已完成，收进今天的壳堆';
+  const line = $('undoBar');
+  line.style.animation = 'none';
+  void line.offsetWidth;
+  line.style.animation = '';
+  if(undoTimer) clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndo, 4000);
+}
+function hideUndo(){
+  $('undo').classList.remove('show');
+  if(undoTimer){ clearTimeout(undoTimer); undoTimer = null; }
+  lastDone = null;
+}
+function undo(){
+  if(!lastDone) return;
+  const t = db.tasks.filter(function(x){ return x.id === lastDone.id; })[0];
+  if(t){ t.doneAt = null; }
+  db.done = Math.max(0, (db.done || 0) - 1);
+  db.current = lastDone.prev;
+  save();
+  hideUndo();
+  render();
+  tone(320, 0.09, 'triangle', 0.08);
+  toast('已撤销，这颗回到你手上');
+}
+
+/* ---------- 换一颗 ---------- */
+function swap(){
+  if(rolling || completing) return;
+  if(db.swapUsed){ toast('今天的换蛋次数用完了'); return; }
+  const t = currentTask();
+  if(!t){ draw(); return; }
+  const others = pool().filter(function(x){ return x.id !== t.id; });
+  if(!others.length){ toast('池子里只有这一件，换不出别的'); return; }
+  db.swapUsed = true;
+  db.current = null;
+  haptic(12);
+  save();
+  render();
+  setTimeout(function(){
+    const list = pool().filter(function(x){ return x.id !== t.id; });
+    if(!list.length){ toast('池子空了，去补几件'); return; }
+    const pick = list[Math.floor(Math.random() * list.length)];
+    db.drawCount = (db.drawCount || 0) + 1;
+    db.current = { id: pick.id, at: Date.now(), nth: db.drawCount };
+    save();
+    rolling = true;
+    renderCta();
+    playEgg();
+  }, 180);
+}
+
+/* ---------- 页面 ---------- */
+function route(){
+  const h = (location.hash || '').replace('#/','');
+  let target = 'page-main';
+  if(h === 'lib') target = 'page-lib';
+  if(h === 'set') target = 'page-set';
+  ['page-main','page-lib','page-set'].forEach(function(id){
+    $(id).classList.toggle('active', id === target);
+  });
+  if(target === 'page-lib') renderLib();
+  window.scrollTo(0,0);
+}
+function openPage(name){
+  location.hash = name === 'main' ? '' : ('#/' + name);
+  route();
+}
+
+/* ---------- 任务库 ---------- */
+function renderLib(){
+  const todo = pool();
+  const done = db.tasks.filter(function(t){ return t.doneAt; }).sort(function(a,b){ return b.doneAt - a.doneAt; });
+  $('libHint').textContent = todo.length
+    ? '池子里还有 ' + todo.length + ' 件没做，摇一颗就出一件。'
+    : '池子空了，先添加几件要做的事。';
+  $('cntTodo').textContent = todo.length + ' 件';
+  $('cntDone').textContent = done.length + ' 件';
+  $('doneHead').style.display = done.length ? 'flex' : 'none';
+
+  const lt = $('listTodo');
+  lt.innerHTML = '';
+  if(!todo.length){
+    const p = document.createElement('div');
+    p.className = 'empty-line';
+    p.textContent = '还没有待办，在上面的框里写一件。';
+    lt.appendChild(p);
+  }
+  todo.forEach(function(t){
+    lt.appendChild(taskRow(t, false));
+  });
+
+  const ld = $('listDone');
+  ld.innerHTML = '';
+  done.slice(0, 60).forEach(function(t){
+    ld.appendChild(taskRow(t, true));
+  });
+}
+function taskRow(t, isDone){
+  const row = document.createElement('div');
+  row.className = 'row' + (isDone ? ' done' : '');
+  const ball = document.createElement('span');
+  ball.className = 'ball ' + (isFresh(t.createdAt) ? 'fresh' : 'old');
+  row.appendChild(ball);
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = t.name;
+  if(!isDone){
+    name.style.cursor = 'pointer';
+    name.title = '点击改名';
+    name.addEventListener('click', function(){
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = t.name;
+      input.maxLength = 60;
+      input.style.cssText = 'flex:1 1 auto;min-width:0;height:36px;border:1px solid #D9603B;border-radius:9px;padding:0 10px;font-size:15px;background:#fff;outline:none;';
+      row.replaceChild(input, name);
+      input.focus();
+      input.select();
+      let tried = false;
+      function commit(){
+        if(tried) return; tried = true;
+        const v = input.value.trim();
+        if(v){ t.name = v.slice(0,60); save(); render(); }
+        else { toast('名字不能为空'); }
+        renderLib();
+      }
+      input.addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); commit(); }
+        if(e.key === 'Escape'){ tried = true; renderLib(); }
+      });
+      input.addEventListener('blur', commit);
+    });
+  }
+  row.appendChild(name);
+  if(!isDone){
+    const added = document.createElement('span');
+    added.className = 'added';
+    added.textContent = addedLabel(t.createdAt);
+    added.title = '添加于 ' + new Date(t.createdAt).toLocaleString();
+    row.appendChild(added);
+  }
+  if(isDone){
+    const when = document.createElement('div');
+    when.className = 'when';
+    when.textContent = fmtDate(t.doneAt);
+    row.appendChild(when);
+  }
+  const del = document.createElement('button');
+  del.className = 'del';
+  del.title = '删除';
+  del.setAttribute('aria-label','删除');
+  del.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  del.addEventListener('click', function(){
+    db.tasks = db.tasks.filter(function(x){ return x.id !== t.id; });
+    if(db.current && db.current.id === t.id) db.current = null;
+    save(); render(); renderLib();
+  });
+  row.appendChild(del);
+  return row;
+}
+function addTask(rawName){
+  const s = String(rawName || '').trim();
+  if(!s) return false;
+  db.tasks.push({
+    id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2,5),
+    name: s.slice(0,60),
+    createdAt: Date.now(),
+    doneAt: null
+  });
+  save(); render(); renderLib();
+  return true;
+}
+
+/* ---------- 导出与导入 ---------- */
+function exportData(){
+  const payload = {
+    app: 'gacha-desk', version: 1, exportedAt: new Date().toISOString(),
+    tasks: db.tasks, current: db.current, day: db.day, done: db.done,
+    drawCount: db.drawCount, swapUsed: db.swapUsed, sound: db.sound, haptic: db.haptic !== false
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '扭蛋工作台-' + todayKey() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 400);
+}
+function importData(file){
+  const reader = new FileReader();
+  reader.onload = function(){
+    try{
+      const obj = JSON.parse(String(reader.result));
+      if(!obj || !Array.isArray(obj.tasks)) throw new Error('bad');
+      const fresh = blank();
+      fresh.tasks = obj.tasks.filter(function(t){ return t && t.name; }).map(function(t){
+        return { id:String(t.id || ('t'+Math.random().toString(36).slice(2,9))),
+                 name:String(t.name).slice(0,60),
+                 createdAt:t.createdAt || Date.now(),
+                 doneAt:t.doneAt || null };
+      });
+      fresh.sound = obj.sound !== false;
+      fresh.haptic = obj.haptic !== false;
+      fresh.day = todayKey();
+      if(obj.day === todayKey()){
+        fresh.done = Number(obj.done) || 0;
+        fresh.drawCount = Number(obj.drawCount) || 0;
+        fresh.swapUsed = !!obj.swapUsed;
+      }
+      if(obj.current && fresh.tasks.some(function(t){ return t.id === obj.current.id && !t.doneAt; })){
+        fresh.current = { id: obj.current.id, at: obj.current.at || Date.now(), nth: obj.current.nth || 1 };
+      }
+      db = fresh;
+      save(); lastShellCount = -1; render(); renderLib();
+      toast('已导入 ' + db.tasks.length + ' 件');
+    }catch(e){
+      toast('这个文件读不出来，请选导出的那份 JSON');
+    }
+  };
+  reader.readAsText(file);
+}
+let resetArmed = false;
+let resetTimer = null;
+function resetAll(){
+  const btn = $('resetBtn');
+  if(!resetArmed){
+    resetArmed = true;
+    btn.textContent = '再点一次';
+    if(resetTimer) clearTimeout(resetTimer);
+    resetTimer = setTimeout(function(){
+      resetArmed = false;
+      btn.textContent = '清空';
+    }, 3000);
+    toast('会删掉全部任务，再点一次确认');
+    return;
+  }
+  if(resetTimer) clearTimeout(resetTimer);
+  resetArmed = false;
+  btn.textContent = '清空';
+  db = blank();
+  save();
+  lastShellCount = -1;
+  render();
+  renderLib();
+  toast('已经清空');
+}
+
+/* ---------- 提示 ---------- */
+let toastTimer = null;
+function toast(msg){
+  let el = document.querySelector('.toast');
+  if(!el){
+    el = document.createElement('div');
+    el.className = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  requestAnimationFrame(function(){ el.classList.add('show'); });
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1900);
+}
+
+/* ---------- 事件 ---------- */
+$('cta').addEventListener('click', function(){
+  if(rolling) return;
+  if(currentTask()){ toast('做完手上这件，才能摇下一颗'); return; }
+  if(pool().length === 0){ openPage('lib'); setTimeout(function(){ $('newName').focus(); }, 320); return; }
+  draw();
+});
+$('knob').addEventListener('click', function(){
+  if(rolling) return;
+  draw();
+});
+$('checkBtn').addEventListener('click', complete);
+$('swapBtn').addEventListener('click', swap);
+$('undoBtn').addEventListener('click', undo);
+
+$('app').addEventListener('click', function(e){
+  if(rolling){ e.stopPropagation(); e.preventDefault(); skipEgg(); }
+}, true);
+
+$('goLib').addEventListener('click', function(){ openPage('lib'); });
+$('goSet').addEventListener('click', function(){ openPage('set'); });
+document.querySelectorAll('[data-close]').forEach(function(b){
+  b.addEventListener('click', function(){ openPage('main'); });
+});
+
+$('newName').addEventListener('input', function(){
+  $('addBtn').disabled = !this.value.trim();
+});
+$('newName').addEventListener('keydown', function(e){
+  if(e.key === 'Enter' && this.value.trim()){
+    addTask(this.value); this.value = ''; $('addBtn').disabled = true; this.focus();
+  }
+});
+$('addBtn').addEventListener('click', function(){
+  const v = $('newName').value;
+  if(addTask(v)){ $('newName').value = ''; $('addBtn').disabled = true; $('newName').focus(); }
+});
+$('batchToggle').addEventListener('click', function(){
+  $('batchBox').classList.toggle('show');
+  if($('batchBox').classList.contains('show')) $('batchText').focus();
+});
+$('batchAdd').addEventListener('click', function(){
+  const lines = $('batchText').value.split(/\n+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  if(!lines.length){ toast('先粘贴几行文字'); return; }
+  lines.slice(0,200).forEach(function(l){ addTask(l); });
+  $('batchText').value = '';
+  $('batchBox').classList.remove('show');
+  toast('已添加 ' + Math.min(lines.length,200) + ' 件');
+});
+
+$('swSound').addEventListener('click', function(){
+  db.sound = !db.sound; save(); render();
+  if(db.sound) tone(700, 0.08, 'sine', 0.10);
+  toast(db.sound ? '音效已打开' : '音效已关闭');
+});
+$('swHaptic').addEventListener('click', function(){
+  db.haptic = db.haptic === false; save(); render();
+  if(db.haptic) haptic(16);
+  toast(db.haptic ? '触感已打开' : '触感已关闭');
+});
+$('exportBtn').addEventListener('click', exportData);
+$('importBtn').addEventListener('click', function(){ $('importFile').click(); });
+$('importFile').addEventListener('change', function(){
+  if(this.files && this.files[0]) importData(this.files[0]);
+  this.value = '';
+});
+$('resetBtn').addEventListener('click', resetAll);
+
+$('undoBar').addEventListener('animationend', function(){ /* 仅视觉 */ });
+
+window.addEventListener('hashchange', route);
+
+/* ---------- 启动 ---------- */
+route();
+render();
+if(db.current && !currentTask()){ db.current = null; save(); render(); }
+})();
+</script>
+
+</body>
+</html>
