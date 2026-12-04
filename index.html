@@ -602,6 +602,12 @@ body{
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
         <li class="log-item">
+          <div class="log-ver">V1.4 · 2026-12-04</div>
+          <ul>
+            <li>设置里可以直接导入两个功能旧版的备份文件</li>
+          </ul>
+        </li>
+        <li class="log-item">
           <div class="log-ver">V1.3 · 2026-12-04</div>
           <ul>
             <li>主页面名言可在侧栏「设置」里增删改，改完马上生效</li>
@@ -999,6 +1005,15 @@ body{
     toast('已导出');
   }
 
+  /* 兼容旧版应用直接导出的裸数据 */
+  function normalizeBackup(obj){
+    if(!obj || typeof obj !== 'object') return null;
+    if(obj.app === 'lingan' && obj.data && typeof obj.data === 'object') return obj.data;
+    if(obj.hist && Array.isArray(obj.tasks)) return { fire: obj };
+    if(Array.isArray(obj.tasks) && ('drawCount' in obj || 'current' in obj || 'day' in obj)) return { egg: obj };
+    return null;
+  }
+
   function applyImport(target, mode, data){
     var pairs = [];
     if(target === 'fire' || target === 'all') pairs.push(['fire', FIRE_KEY]);
@@ -1138,11 +1153,20 @@ body{
     fr.onload = function(){
       var obj = null;
       try{ obj = JSON.parse(fr.result); }catch(e){ obj = null; }
-      if(!obj || obj.app !== 'lingan' || !obj.data){
+      var data = normalizeBackup(obj);
+      if(!data){
         toast('这个文件读不出来');
         return;
       }
-      var n = applyImport(pendingTarget, mode, obj.data);
+      if(pendingTarget === 'fire' && !data.fire){
+        toast('这不是打卡的备份');
+        return;
+      }
+      if(pendingTarget === 'egg' && !data.egg){
+        toast('这不是扭蛋机的备份');
+        return;
+      }
+      var n = applyImport(pendingTarget, mode, data);
       if(!n){ toast('文件里没有对应的数据'); return; }
       reloadFrames();
       toast(mode === 'merge' ? '已融合导入' : '已覆盖导入');
