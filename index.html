@@ -438,6 +438,17 @@ body{
   transition:background .18s var(--ease);
 }
 .set-btn:active{background:rgba(255,255,255,.16)}
+.remind-opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.remind-opt{
+  flex:none;height:34px;padding:0 13px;border-radius:10px;
+  border:1px solid rgba(244,237,224,.2);background:rgba(255,255,255,.05);
+  color:rgba(244,237,224,.56);font-family:inherit;font-size:12.5px;cursor:pointer;
+  transition:background .18s var(--ease),border-color .18s var(--ease),color .18s var(--ease);
+}
+.remind-opt.on{
+  border-color:rgba(244,237,224,.48);background:rgba(244,237,224,.14);color:#f4ede0;
+}
+.remind-opt:active{background:rgba(255,255,255,.18)}
 .q-list{list-style:none;margin:12px 0 0;padding:0 4px 0 0;max-height:286px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .q-row{margin-bottom:12px}
 .q-in{
@@ -596,6 +607,13 @@ body{
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
         <li class="log-item">
+          <div class="log-ver">V1.6 · 2026-12-04</div>
+          <ul>
+            <li>设置里多了备份提醒，可设每 3、7、15、30 天，也能关掉</li>
+            <li>到期后进主页面弹窗，一天只弹一次</li>
+          </ul>
+        </li>
+        <li class="log-item">
           <div class="log-ver">V1.5 · 2026-12-04</div>
           <ul>
             <li>侧栏去掉功能一、功能二，只留使用手册、设置、更新日志</li>
@@ -658,6 +676,18 @@ body{
       </div>
 
       <div class="set-card">
+        <span class="set-name">备份提醒</span>
+        <span class="set-sub">到期进主页面时提醒你导出一份</span>
+        <div class="remind-opts" id="remindOpts">
+          <button type="button" class="remind-opt" data-days="0">不提醒</button>
+          <button type="button" class="remind-opt" data-days="3">每 3 天</button>
+          <button type="button" class="remind-opt" data-days="7">每 7 天</button>
+          <button type="button" class="remind-opt" data-days="15">每 15 天</button>
+          <button type="button" class="remind-opt" data-days="30">每 30 天</button>
+        </div>
+      </div>
+
+      <div class="set-card">
         <span class="set-name">小火苗·打卡</span>
         <span class="set-sub">火堆、任务、金币、连续天数</span>
         <div class="set-btns">
@@ -700,6 +730,14 @@ body{
         </ul>
       </div>
       <div class="man-sec">
+        <div class="man-h">备份提醒</div>
+        <ul class="man-list">
+          <li><b>间隔</b>设置里可选每 3、7、15、30 天提醒一次，也能选不提醒。</li>
+          <li><b>提醒</b>到期后进主页面会弹一次窗，当天只弹一次，点「现在导出」就把全部数据存成文件。</li>
+          <li><b>计时</b>从上次导出那天算起；从没导出过，就从第一次打开算起。</li>
+        </ul>
+      </div>
+      <div class="man-sec">
         <div class="man-h">任务扭蛋机</div>
         <ul class="man-list">
           <li><b>任务库</b>先加几件想做的小事，可以一条条添加，也能批量粘贴多行。</li>
@@ -721,6 +759,14 @@ body{
     <button type="button" class="ask-btn" id="askMerge">融合导入</button>
     <button type="button" class="ask-btn" id="askReplace">覆盖导入</button>
     <button type="button" class="ask-btn ghost" id="askCancel">取消</button>
+  </div>
+</div>
+<div class="ask-mask" id="remindMask" aria-hidden="true">
+  <div class="ask-card" role="dialog" aria-modal="true">
+    <div class="ask-title">该备份了</div>
+    <p class="ask-desc" id="remindDesc"></p>
+    <button type="button" class="ask-btn" id="remindExport">现在导出</button>
+    <button type="button" class="ask-btn ghost" id="remindLater">稍后再说</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -872,6 +918,7 @@ body{
     hero.classList.add('gone');
     setTimeout(revealBtn, 980);      /* 文字上移消失后按钮才浮现 */
     setTimeout(show, 1050);
+    setTimeout(checkRemind, 3200);
   }
 
   /* 侧栏：可展开，留空 */
@@ -897,6 +944,7 @@ body{
     subTitle.textContent = title;
     logBox.classList.toggle('on', title === '更新日志');
     setBox.classList.toggle('on', title === '设置');
+    if(title === '设置') paintRemind();
     manualBox.classList.toggle('on', title === '使用手册');
     drawer.classList.add('sub-on');
     viewSub.setAttribute('aria-hidden', 'false');
@@ -932,6 +980,68 @@ body{
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ toastEl.classList.remove('on'); }, 2200);
   }
+
+  /* ===== 设置：备份提醒 ===== */
+  var REMIND_KEY    = 'lingan.backupRemind.v1';
+  var BACKUP_AT_KEY = 'lingan.backupAt.v1';
+  var SHOWN_KEY     = 'lingan.remindShown.v1';
+  var FIRST_KEY     = 'lingan.firstOpen.v1';
+  var remindOpts    = document.getElementById('remindOpts');
+  var remindMask    = document.getElementById('remindMask');
+  var remindDesc    = document.getElementById('remindDesc');
+  var remindLater   = document.getElementById('remindLater');
+  var remindExport  = document.getElementById('remindExport');
+
+  try{
+    if(!localStorage.getItem(FIRST_KEY)) localStorage.setItem(FIRST_KEY, String(Date.now()));
+  }catch(e){}
+
+  function remindDays(){
+    var v = localStorage.getItem(REMIND_KEY);
+    if(v === null) return 7;                      /* 默认每 7 天 */
+    var n = parseInt(v, 10);
+    return isNaN(n) ? 7 : n;
+  }
+  function paintRemind(){
+    var d = remindDays();
+    Array.prototype.forEach.call(remindOpts.children, function(b){
+      b.classList.toggle('on', parseInt(b.getAttribute('data-days'), 10) === d);
+    });
+  }
+  function remindBase(){
+    var at = parseInt(localStorage.getItem(BACKUP_AT_KEY), 10);
+    if(!isNaN(at)) return at;
+    var f = parseInt(localStorage.getItem(FIRST_KEY), 10);
+    return isNaN(f) ? Date.now() : f;
+  }
+  function closeRemind(){ remindMask.classList.remove('on'); }
+  function checkRemind(){
+    var days = remindDays();
+    if(!days) return;
+    var gap = Math.floor((Date.now() - remindBase()) / 86400000);
+    if(gap < days) return;
+    var today = new Date().toDateString();
+    if(localStorage.getItem(SHOWN_KEY) === today) return;   /* 一天只弹一次 */
+    try{ localStorage.setItem(SHOWN_KEY, today); }catch(e){}
+    remindDesc.textContent = '距上次备份 ' + gap + ' 天，超过你设的 ' + days + ' 天。数据只存在这台设备，清缓存或换手机就没了。';
+    remindMask.classList.add('on');
+  }
+
+  remindOpts.addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('.remind-opt') : null;
+    if(!b) return;
+    var n = parseInt(b.getAttribute('data-days'), 10) || 0;
+    try{ localStorage.setItem(REMIND_KEY, String(n)); }catch(e){}
+    paintRemind();
+    toast(n ? '每 ' + n + ' 天提醒一次' : '已关闭备份提醒');
+  });
+  remindLater.addEventListener('click', closeRemind);
+  remindMask.addEventListener('click', function(ev){ if(ev.target === remindMask) closeRemind(); });
+  remindExport.addEventListener('click', function(){
+    closeRemind();
+    doExport('all');
+  });
+  paintRemind();
 
   function readStore(key){
     try{
@@ -1002,6 +1112,7 @@ body{
     document.body.appendChild(a);
     a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 900);
+    try{ localStorage.setItem(BACKUP_AT_KEY, String(Date.now())); }catch(e){}
     toast('已导出');
   }
 
