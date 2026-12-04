@@ -523,6 +523,10 @@ body{
 /* 入场：一次，克制（时长已放慢一倍） */
 .hero > *{animation:reveal 1.4s var(--ease) both}
 .hero > *:nth-child(2){animation-delay:.2s}
+.title-main,.title-sub{transition:opacity .3s linear,transform .3s var(--ease)}
+.title-main.out,.title-sub.out{opacity:0;transform:translateY(-12px)}
+.title-main.in,.title-sub.in{opacity:0;transform:translateY(12px);transition:none}
+
 @keyframes reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
 @media (prefers-reduced-motion:reduce){
@@ -616,6 +620,13 @@ body{
     </div>
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
+        <li class="log-item">
+          <div class="log-ver">V1.8 · 2026-12-04</div>
+          <ul>
+            <li>首屏两行文字开始轮换，先静 1.5s，之后每 2.3s 换一组</li>
+            <li>点击进入前会停掉轮换，切到后台也暂停</li>
+          </ul>
+        </li>
         <li class="log-item">
           <div class="log-ver">V1.7 · 2026-12-04</div>
           <ul>
@@ -836,6 +847,52 @@ body{
   var READ_LONG  = 3000;  /* 长句停留 3 秒 */
 
   var index = 0, started = false;
+
+  /* ===== 首屏两行文字轮换 ===== */
+  var HERO_PAIRS = [
+    { a:'灵感', b:'从这开始' },
+    { a:'效率', b:'把事做完' },
+    { a:'自律', b:'守住每天' }
+  ];
+  var heroMainEl = hero.querySelector('.title-main');
+  var heroSubEl  = hero.querySelector('.title-sub');
+  var heroIdx    = 0;
+  var heroTimer  = null;
+  var heroReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function swapWord(el, text){
+    if(!el) return;
+    el.classList.add('out');
+    setTimeout(function(){
+      el.textContent = text;
+      el.classList.remove('out');
+      el.classList.add('in');
+      void el.offsetWidth;                 /* 强制回流，让淡入从下方开始 */
+      el.classList.remove('in');
+    }, 300);
+  }
+  function heroSwap(){
+    heroIdx = (heroIdx + 1) % HERO_PAIRS.length;
+    swapWord(heroMainEl, HERO_PAIRS[heroIdx].a);
+    swapWord(heroSubEl,  HERO_PAIRS[heroIdx].b);
+  }
+  function heroStop(){
+    if(heroTimer){ clearTimeout(heroTimer); heroTimer = null; }
+  }
+  function heroLoop(){
+    heroStop();
+    heroTimer = setTimeout(function(){ heroSwap(); heroLoop(); }, 2300);
+  }
+  function heroRun(){
+    if(heroReduce) return;                 /* 减少动态偏好下保持静态 */
+    if(!started){
+      heroMainEl.style.animation = 'none';
+      heroSubEl.style.animation  = 'none';
+    }
+    heroStop();
+    heroTimer = setTimeout(function(){ heroSwap(); heroLoop(); }, 1500);
+  }
+
   var decodeTimer = null, jitterTimer = null, nextTimer = null;
 
   function rand(){
@@ -933,6 +990,7 @@ body{
   function vanish(){
     if(started) return;
     started = true;
+    heroStop();
     hero.classList.add('gone');
     var sign = document.getElementById('sign');
     if(sign) sign.classList.add('gone');
@@ -1071,6 +1129,7 @@ body{
     doExport('all');
   });
   paintRemind();
+  heroRun();
 
   function readStore(key){
     try{
@@ -1492,6 +1551,11 @@ body{
     return target && target.closest &&
       (target.closest('.side-btn') || target.closest('.drawer') || target.closest('.scrim'));
   }
+
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){ heroStop(); }
+    else if(!started){ heroRun(); }
+  });
 
   document.addEventListener('click', function(ev){
     if(inChrome(ev.target)) return;
