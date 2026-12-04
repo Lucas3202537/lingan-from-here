@@ -85,6 +85,15 @@ body{
   80%{transform:translate3d(-6vw,-4vh,0) scale(.97)}
 }
 
+.sign{
+  position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));
+  text-align:center;pointer-events:none;
+  font-size:10.5px;letter-spacing:.3em;text-indent:.3em;
+  color:rgba(239,230,212,.4);
+  transition:opacity .9s linear;
+}
+.sign.gone{opacity:0}
+
 /* ===== 前景：正中一句话，位置固定 ===== */
 .stage{
   position:relative;
@@ -542,6 +551,7 @@ body{
     <span class="title-main">灵感</span>
     <span class="title-sub">从这开始</span>
   </h1>
+  <p class="sign" id="sign">inspiration for 073</p>
 
   <div class="quotes" id="quotes">
     <p class="q-text" id="qText"></p>
@@ -606,6 +616,13 @@ body{
     </div>
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
+        <li class="log-item">
+          <div class="log-ver">V1.7 · 2026-12-04</div>
+          <ul>
+            <li>备份提醒里显示上次导出的日期</li>
+            <li>首屏底部加了一行小字 inspiration for 073</li>
+          </ul>
+        </li>
         <li class="log-item">
           <div class="log-ver">V1.6 · 2026-12-04</div>
           <ul>
@@ -678,6 +695,7 @@ body{
       <div class="set-card">
         <span class="set-name">备份提醒</span>
         <span class="set-sub">到期进主页面时提醒你导出一份</span>
+        <span class="set-sub" id="remindLast">上次导出：—</span>
         <div class="remind-opts" id="remindOpts">
           <button type="button" class="remind-opt" data-days="0">不提醒</button>
           <button type="button" class="remind-opt" data-days="3">每 3 天</button>
@@ -916,6 +934,8 @@ body{
     if(started) return;
     started = true;
     hero.classList.add('gone');
+    var sign = document.getElementById('sign');
+    if(sign) sign.classList.add('gone');
     setTimeout(revealBtn, 980);      /* 文字上移消失后按钮才浮现 */
     setTimeout(show, 1050);
     setTimeout(checkRemind, 3200);
@@ -991,6 +1011,7 @@ body{
   var remindDesc    = document.getElementById('remindDesc');
   var remindLater   = document.getElementById('remindLater');
   var remindExport  = document.getElementById('remindExport');
+  var remindLast    = document.getElementById('remindLast');
 
   try{
     if(!localStorage.getItem(FIRST_KEY)) localStorage.setItem(FIRST_KEY, String(Date.now()));
@@ -1007,6 +1028,14 @@ body{
     Array.prototype.forEach.call(remindOpts.children, function(b){
       b.classList.toggle('on', parseInt(b.getAttribute('data-days'), 10) === d);
     });
+    var at = parseInt(localStorage.getItem(BACKUP_AT_KEY), 10);
+    if(isNaN(at)){
+      remindLast.textContent = '上次导出：还没有导出过';
+    }else{
+      var dd = new Date(at);
+      function p2(n){ return n < 10 ? '0' + n : '' + n; }
+      remindLast.textContent = '上次导出：' + dd.getFullYear() + '-' + p2(dd.getMonth()+1) + '-' + p2(dd.getDate());
+    }
   }
   function remindBase(){
     var at = parseInt(localStorage.getItem(BACKUP_AT_KEY), 10);
@@ -1113,6 +1142,7 @@ body{
     a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 900);
     try{ localStorage.setItem(BACKUP_AT_KEY, String(Date.now())); }catch(e){}
+    paintRemind();
     toast('已导出');
   }
 
