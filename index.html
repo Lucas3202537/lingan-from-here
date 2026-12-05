@@ -656,6 +656,12 @@ body{
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
         <li class="log-item">
+          <div class="log-ver">V2.3 · 2026-12-05</div>
+          <ul>
+            <li>代码体检：修了功能页误触上滑、存储读取异常、导入数据校验三处隐患</li>
+          </ul>
+        </li>
+        <li class="log-item">
           <div class="log-ver">V2.2 · 2026-12-05</div>
           <ul>
             <li>加了离线缓存，断网也能从桌面图标打开</li>
@@ -1154,8 +1160,11 @@ body{
     if(!localStorage.getItem(FIRST_KEY)) localStorage.setItem(FIRST_KEY, String(Date.now()));
   }catch(e){}
 
+  function storeRead(key){
+    try{ return localStorage.getItem(key); }catch(e){ return null; }
+  }
   function remindDays(){
-    var v = localStorage.getItem(REMIND_KEY);
+    var v = storeRead(REMIND_KEY);
     if(v === null) return 7;                      /* 默认每 7 天 */
     var n = parseInt(v, 10);
     return isNaN(n) ? 7 : n;
@@ -1165,7 +1174,8 @@ body{
     Array.prototype.forEach.call(remindOpts.children, function(b){
       b.classList.toggle('on', parseInt(b.getAttribute('data-days'), 10) === d);
     });
-    var at = parseInt(localStorage.getItem(BACKUP_AT_KEY), 10);
+    if(!remindLast) return;
+    var at = parseInt(storeRead(BACKUP_AT_KEY), 10);
     if(isNaN(at)){
       remindLast.textContent = '上次导出：还没有导出过';
     }else{
@@ -1177,7 +1187,7 @@ body{
   function remindBase(){
     var at = parseInt(localStorage.getItem(BACKUP_AT_KEY), 10);
     if(!isNaN(at)) return at;
-    var f = parseInt(localStorage.getItem(FIRST_KEY), 10);
+    var f = parseInt(storeRead(FIRST_KEY), 10);
     return isNaN(f) ? Date.now() : f;
   }
   function closeRemind(){ remindMask.classList.remove('on'); }
@@ -1187,7 +1197,7 @@ body{
     var gap = Math.floor((Date.now() - remindBase()) / 86400000);
     if(gap < days) return;
     var today = new Date().toDateString();
-    if(localStorage.getItem(SHOWN_KEY) === today) return;   /* 一天只弹一次 */
+    if(storeRead(SHOWN_KEY) === today) return;   /* 一天只弹一次 */
     try{ localStorage.setItem(SHOWN_KEY, today); }catch(e){}
     remindDesc.textContent = '距上次备份 ' + gap + ' 天，超过你设的 ' + days + ' 天。数据只存在这台设备，清缓存或换手机就没了。';
     remindMask.classList.add('on');
@@ -1207,7 +1217,7 @@ body{
     closeRemind();
     doExport('all');
   });
-  paintRemind();
+  try{ paintRemind(); }catch(e){}
   heroRun();
 
   /* 使用手册：点标题收起 / 展开 */
@@ -1259,6 +1269,7 @@ body{
       var res = {};
       Object.keys(base).forEach(function(k){ res[k] = base[k]; });
       Object.keys(inc).forEach(function(k){
+        if(k === '__proto__' || k === 'constructor' || k === 'prototype') return;
         res[k] = Object.prototype.hasOwnProperty.call(res, k) ? mergeValue(res[k], inc[k]) : inc[k];
       });
       return res;
@@ -1309,7 +1320,7 @@ body{
     var changed = 0;
     pairs.forEach(function(pair){
       var inc = data[pair[0]];
-      if(!inc) return;
+      if(!isPlainObj(inc)) return;
       if(mode === 'merge'){
         var cur = readStore(pair[1]);
         writeStore(pair[1], cur ? mergeValue(cur, inc) : inc);
@@ -1525,6 +1536,7 @@ body{
 
   function swipeStart(y, x, target){
     if(sheetOpen) return;
+    if(pageIsOpen) return;                                 /* 功能页里不响应上滑 */
     if(!started) return;                                   /* 只在主页面生效 */
     if(drawer.classList.contains('open')) return;
     if(target && target.closest &&
