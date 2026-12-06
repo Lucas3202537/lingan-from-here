@@ -656,6 +656,13 @@ body{
     <div class="sub-box on" id="logBox">
       <ul class="log-list">
         <li class="log-item">
+          <div class="log-ver">V2.4 · 2026-12-07</div>
+          <ul>
+            <li>打包成安卓应用：导出备份直接存到系统「下载」</li>
+            <li>应用内导入备份走系统文件选择器</li>
+          </ul>
+        </li>
+        <li class="log-item">
           <div class="log-ver">V2.3 · 2026-12-05</div>
           <ul>
             <li>代码体检：修了功能页误触上滑、存储读取异常、导入数据校验三处隐患</li>
@@ -1291,11 +1298,22 @@ body{
 
     var payload = { app:'lingan', v:1, exportedAt:new Date().toISOString(), data:data };
     var label = { fire:'小火苗打卡-备份-', egg:'任务扭蛋机-备份-', all:'全部数据-备份-' }[target];
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+    var text = JSON.stringify(payload, null, 2);
+    var fname = label + stamp() + '.json';
+    if(window.AndroidApp && typeof window.AndroidApp.saveFile === 'function'){
+      try{
+        window.AndroidApp.saveFile(fname, text);
+        toast('已导出到「下载」');
+      }catch(e){ toast('导出失败'); }
+      try{ localStorage.setItem(BACKUP_AT_KEY, String(Date.now())); }catch(e){}
+      paintRemind();
+      return;
+    }
+    var blob = new Blob([text], { type:'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = label + stamp() + '.json';
+    a.download = fname;
     document.body.appendChild(a);
     a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 900);
